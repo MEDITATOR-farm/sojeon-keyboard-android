@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 인주빛 붉은 낙관(도장) 테두리 -->
+    <path
+        android:fillColor="#B83A2D"
+        android:pathData="M26,22h56a4,4 0 0,1 4,4v56a4,4 0 0,1 -4,4h-56a4,4 0 0,1 -4,-4v-56a4,4 0 0,1 4,-4z" />
+    <!-- 한지빛 안쪽 도장 틀 -->
+    <path
+        android:strokeColor="#FAF6EE"
+        android:strokeWidth="3"
+        android:fillColor="#00000000"
+        android:pathData="M31,27h46v54h-46z" />
+    <!-- 소전체 '日/田' 모티프 심플 낙관 심볼 -->
+    <path
+        android:strokeColor="#FAF6EE"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000"
+        android:pathData="M42,39 C42,35 66,35 66,39 L66,69 C66,73 42,73 42,69 Z M42,54 L66,54 M54,37 L54,71" />
+</vector>

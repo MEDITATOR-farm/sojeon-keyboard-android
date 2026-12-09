@@ -1,0 +1,51 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Build Debug APK
+        run: gradle assembleDebug --no-daemon
+
+      - name: Rename APK for easy download
+        run: cp app/build/outputs/apk/debug/app-debug.apk chamnongkkun-sojeon-keyboard.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: chamnongkkun-sojeon-keyboard-apk
+          path: chamnongkkun-sojeon-keyboard.apk
+
+      - name: Publish Latest APK Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-apk
+          name: "참농꾼 소전 한자 키보드 (최신 설치 파일)"
+          body: |
+            갤럭시/안드로이드 스마트폰에서 `chamnongkkun-sojeon-keyboard.apk` 파일을 내려받아 설치하세요.
+            (처음 설치 시 "출처를 알 수 없는 앱 허용" 안내가 나오면 허용해 주시면 됩니다.)
+          files: chamnongkkun-sojeon-keyboard.apk
+          prerelease: true
+          make_latest: true

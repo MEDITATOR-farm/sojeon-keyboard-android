@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">참농꾼 소전 한자 키보드</string>
+    <string name="ime_name">참농꾼 소전 한자 키보드</string>
+    <string name="subtype_ko">한국어 (두벌식 · 소전 한자)</string>
+</resources>

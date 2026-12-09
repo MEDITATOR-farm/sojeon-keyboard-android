@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.SojeonKeyboard" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorPrimary">#B83A2D</item>
+        <item name="colorPrimaryDark">#8F2A20</item>
+        <item name="colorAccent">#B83A2D</item>
+        <item name="android:statusBarColor">#FAF6EE</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

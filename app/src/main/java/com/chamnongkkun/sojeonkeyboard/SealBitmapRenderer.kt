@@ -274,9 +274,18 @@ object SealBitmapRenderer {
             val captionH = if (showKaishuCaption) (cell * 0.26f).roundToInt() else 0
             val lineGap = (cell * 0.24f).roundToInt()
 
-            // 강제 최소폭 없이 실제 글자 수(1자/2자/3자/4자/N자)에 정확히 맞춰 창 크기 계산!
+            // 실제 글자 수에 맞춘 내용 폭·높이 계산
             val width = padX * 2 + maxCols * cell + max(0, maxCols - 1) * charGap
-            val height = padY * 2 + lineCount * (cell + captionH) + max(0, lineCount - 1) * lineGap
+            val contentH = lineCount * (cell + captionH) + max(0, lineCount - 1) * lineGap
+            val rawHeight = padY * 2 + contentH
+
+            // ★ 카카오톡 대화창 미리보기 양옆 잘림 방지 ★
+            // 카톡은 가로:세로 비율이 약 1.8:1을 넘으면 미리보기에서 양옆을 강제로 자름(예: 4글자가 2글자로 잘림).
+            // 가로가 긴 경우(3글자·4글자 등) 세로 비율을 1.70:1 이내로 자동 맞춰 위아래 균형 여백을 주면
+            // 대화창에서 클릭하지 않아도 1~4글자 전체가 한눈에 안 잘리고 또렷하게 보입니다!
+            val minHeightForKakao = (width / 1.70f).roundToInt()
+            val height = max(rawHeight, minHeightForKakao)
+            val startY = (height - contentH) / 2
 
             val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bmp)
@@ -322,7 +331,7 @@ object SealBitmapRenderer {
                 line.forEachIndexed { ci, ch ->
                     if (ch == " ") return@forEachIndexed
                     val x = padX + ci * (cell + charGap)
-                    val y = padY + li * (cell + captionH + lineGap)
+                    val y = startY + li * (cell + captionH + lineGap)
                     val cp = ch.codePointAt(0)
                     val isHanja = SojeonDict.isHanjaCodePoint(cp)
                     val info = if (isHanja) SojeonDict.getCharInfo(ch) else null

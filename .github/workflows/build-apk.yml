@@ -26,6 +26,13 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
+      - name: Bundle Unicode 18.0 Small Seal TTF Font (SIL OFL 1.1)
+        run: |
+          mkdir -p app/src/main/assets/fonts
+          curl -fsSL "https://github.com/MEDITATOR-farm/sojeon-keyboard-android/releases/download/unicode18-seal-font/KaiyuanSmallSeal-Regular.ttf" -o app/src/main/assets/fonts/KaiyuanSmallSeal-Regular.ttf
+          curl -fsSL "https://github.com/MEDITATOR-farm/sojeon-keyboard-android/releases/download/unicode18-seal-font/OFL.txt" -o app/src/main/assets/fonts/OFL.txt
+          ls -lh app/src/main/assets/fonts/
+
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon
 

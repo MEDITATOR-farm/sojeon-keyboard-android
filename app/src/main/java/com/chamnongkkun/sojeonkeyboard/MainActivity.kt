@@ -4,6 +4,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.util.TypedValue
@@ -119,14 +120,28 @@ class MainActivity : AppCompatActivity() {
         })
 
         testCard.addView(EditText(this).apply {
-            hint = "여기를 눌러 소전 한자 키보드를 테스트하세요…"
+            hint = "여기를 눌러 소전 한자 키보드를 테스트하세요… (篆 소전 모드에서도 바로 소전체로 보입니다!)"
             minLines = 3
             gravity = Gravity.TOP or Gravity.START
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
             setPadding(dp(12), dp(10), dp(12), dp(10))
             background = roundedDrawable(Color.parseColor("#FAF6EE"), dp(12), Color.parseColor("#D6D3D1"))
+            // 앱 내장 유니코드 18.0 소전 글꼴 적용 -> '篆 소전' 모드로 입력한 진짜 유니코드 소전체가 바로 보임!
+            SealBitmapRenderer.getSealTypeface(this@MainActivity)?.let { typeface = it }
         })
         root.addView(testCard)
+
+        // 유니코드 18.0 소전 글꼴 다운로드 버튼 (PC·갤럭시 설치용)
+        root.addView(makeActionButton(
+            title = "⬇️ 유니코드 18.0 소전 글꼴(.ttf) 받기",
+            subtitle = "내 PC·갤럭시 폰에 설치해 '篆 소전' 글자를 깨짐 없이 보는 글꼴 (GitHub)",
+            bgColor = "#FFFFFF",
+            titleColor = "#9C2F24",
+            subColor = "#78716C"
+        ) {
+            val url = "https://github.com/MEDITATOR-farm/sojeon-keyboard-android/releases/tag/unicode18-seal-font"
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        })
 
         // 사용법 안내 카드
         val guideCard = LinearLayout(this).apply {

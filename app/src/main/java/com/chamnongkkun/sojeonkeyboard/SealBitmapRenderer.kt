@@ -22,14 +22,37 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * 說文解字 소전체 스프라이트(10x10 격자)를 영구 디스크 캐시 + 메모리 캐시로 관리하고,
- * 카카오톡 전송용 소전체 PNG 카드 이미지를 생성합니다.
+ * 1순위: 앱 내장 유니코드 18.0 개원소전 벡터 글꼴(KaiyuanSmallSeal-Regular.ttf, SIL OFL 1.1) — 오프라인 즉시 초고화질!
+ * 2순위: 說文解字 원본 소전 스프라이트(pNNN.png, 영구 디스크 캐시) — 유니코드 미매핑 희귀자 보완
+ * 글자 수(1글자/2글자/3글자/4글자/긴 문장)에 따라 창 크기와 픽셀 해상도를 자동 최적화합니다.
  */
 object SealBitmapRenderer {
 
     private const val SHUOWEN_BASE = "https://meditator-farm.github.io/sojeon/shuowen/"
+    private const val SEAL_FONT_ASSET = "fonts/KaiyuanSmallSeal-Regular.ttf"
 
     private val spriteMemoryCache = object : LruCache<Int, Bitmap>(24) {}
+
+    @Volatile
+    private var sealTypeface: Typeface? = null
+    @Volatile
+    private var fontLoadAttempted: Boolean = false
+
+    fun getSealTypeface(context: Context): Typeface? {
+        if (!fontLoadAttempted) {
+            synchronized(this) {
+                if (!fontLoadAttempted) {
+                    sealTypeface = try {
+                        Typeface.createFromAsset(context.assets, SEAL_FONT_ASSET)
+                    } catch (_: Exception) {
+                        null
+                    }
+                    fontLoadAttempted = true
+                }
+            }
+        }
+        return sealTypeface
+    }
 
     /**
      * 說文 스프라이트 1장(pNNN.png) 불러오기 (메모리 -> 내부 저장소 캐시 -> 네트워크 다운로드 후 영구 저장)
@@ -69,14 +92,50 @@ object SealBitmapRenderer {
                 }
                 conn.disconnect()
             } catch (_: Exception) {
-                // 오프라인이거나 일시 오류 시 null 반환 -> 해서체 안전 대체 표시
+                // 오프라인/오류 시 null 반환
             }
             null
         }
     }
 
     /**
-     * 한 글자 소전체 비트맵 잘라내기 (미리보기 바/메모장 표시용)
+     * 벡터 소전 글자 1개를 지정된 정사각 셀(x, y, cell) 정중앙에 선명하게 그립니다.
+     */
+    private fun drawVectorSealInCell(
+        canvas: Canvas,
+        sealChar: String,
+        x: Int,
+        y: Int,
+        cell: Int,
+        paint: Paint
+    ): Boolean {
+        if (!paint.hasGlyph(sealChar)) return false
+        paint.textSize = cell * 0.86f
+        val bounds = Rect()
+        paint.getTextBounds(sealChar, 0, sealChar.length, bounds)
+        if (bounds.width() <= 0 || bounds.height() <= 0) return false
+
+        // 글자가 셀 안에 여백을 두고 딱 맞게 들어가도록 자동 비율 보정
+        val maxDim = max(bounds.width(), bounds.height()).toFloat()
+        val targetDim = cell * 0.88f
+        if (maxDim > targetDim) {
+            paint.textSize = paint.textSize * (targetDim / maxDim)
+            paint.getTextBounds(sealChar, 0, sealChar.length, bounds)
+        }
+
+        val cx = x + cell / 2f
+        val cy = y + cell / 2f
+        canvas.drawText(
+            sealChar,
+            cx - bounds.exactCenterX(),
+            cy - bounds.exactCenterY(),
+            paint
+        )
+        return true
+    }
+
+    /**
+     * 한 글자 소전체 비트맵 생성 (키보드 상단 미리보기 바용 — 벡터 글꼴 1순위라 오프라인 0ms 즉시 표시!)
      */
     suspend fun getSingleSealBitmap(
         context: Context,
@@ -84,6 +143,30 @@ object SealBitmapRenderer {
         inkColor: Int = Color.parseColor("#1C1917")
     ): Bitmap? {
         val info = SojeonDict.getCharInfo(ch) ?: return null
+
+        // 1순위: 내장 유니코드 18.0 개원소전 벡터 글꼴 (오프라인 즉시, 최상 화질)
+        val tf = getSealTypeface(context)
+        val hex = info.sealHex
+        if (tf != null && !hex.isNullOrEmpty()) {
+            val cp = hex.toIntOrNull(16)
+            if (cp != null) {
+                val sealStr = String(Character.toChars(cp))
+                val size = 144
+                val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(out)
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+                    color = inkColor
+                    typeface = tf
+                    textAlign = Paint.Align.LEFT
+                }
+                if (drawVectorSealInCell(canvas, sealStr, 0, 0, size, paint)) {
+                    return out
+                }
+                out.recycle()
+            }
+        }
+
+        // 2순위: 說文 원본 스프라이트
         val page = info.swPage ?: return null
         val cell = info.swCell ?: return null
         val sprite = loadShuowenSprite(context, page) ?: return null
@@ -111,7 +194,8 @@ object SealBitmapRenderer {
     }
 
     /**
-     * 작성한 문장(한글 + 한자)을 카톡 전송에 딱 알맞은 크기의 소전체 PNG 파일로 렌더링합니다.
+     * 작성한 문장(한글 + 한자)을 글자 수(1자/2자/3자/4자/긴 문장)에 딱 맞게 자동 크기 조절된
+     * 초고화질 PNG 파일로 렌더링합니다.
      */
     suspend fun renderNoteToPngFile(
         context: Context,
@@ -122,13 +206,18 @@ object SealBitmapRenderer {
     ): File? {
         if (text.isBlank()) return null
 
-        // 필요한 스프라이트 먼저 모두 로드
+        val sealTf = getSealTypeface(context)
+
+        // 벡터 글꼴로 못 그리는 글자만 說文 스프라이트 추가 로드
         val allChars = SojeonDict.splitCodePoints(text)
         val neededPages = HashSet<Int>()
         for (ch in allChars) {
             val cp = ch.codePointAt(0)
             if (SojeonDict.isHanjaCodePoint(cp)) {
-                SojeonDict.getCharInfo(ch)?.swPage?.let { neededPages.add(it) }
+                val info = SojeonDict.getCharInfo(ch)
+                if (info?.swPage != null && (sealTf == null || info.sealHex.isNullOrEmpty())) {
+                    neededPages.add(info.swPage)
+                }
             }
         }
         val spriteMap = HashMap<Int, Bitmap>()
@@ -137,15 +226,8 @@ object SealBitmapRenderer {
         }
 
         return withContext(Dispatchers.Default) {
-            // 카톡 대화창에 딱 예쁘고 선명한 크기
-            val cell = 64
-            val captionH = if (showKaishuCaption) 22 else 0
-            val charGap = 6
-            val lineGap = 16
-            val padX = 30
-            val padY = 26
-            val maxPerLine = 10
-
+            // 줄 단위 분리 (한 줄 최대 8자 자동 줄바꿈 — 모바일 카톡에서 글자가 작아지지 않게)
+            val maxPerLine = 8
             val lines = ArrayList<List<String>>()
             for (rawLine in text.split("\n")) {
                 val arr = SojeonDict.splitCodePoints(rawLine)
@@ -163,42 +245,80 @@ object SealBitmapRenderer {
             val maxCols = max(1, lines.maxOfOrNull { it.size } ?: 1)
             val lineCount = max(1, lines.size)
 
-            val width = max(180, padX * 2 + maxCols * (cell + charGap) - charGap)
-            val height = max(110, padY * 2 + lineCount * (cell + captionH + lineGap) - lineGap)
+            // ★ 1글자 / 2글자 / 3글자 / 4글자 / 긴 문장별 초고화질 픽셀 & 여백 자동 최적화 ★
+            val cell: Int
+            val charGap: Int
+            val padX: Int
+            val padY: Int
+            when {
+                lineCount == 1 && maxCols == 1 -> {
+                    cell = 440; charGap = 0; padX = 64; padY = 64
+                }
+                lineCount == 1 && maxCols == 2 -> {
+                    cell = 400; charGap = 36; padX = 60; padY = 60
+                }
+                lineCount == 1 && maxCols == 3 -> {
+                    cell = 360; charGap = 32; padX = 56; padY = 56
+                }
+                lineCount == 1 && maxCols == 4 -> {
+                    cell = 340; charGap = 28; padX = 52; padY = 52
+                }
+                maxCols <= 6 -> {
+                    cell = 280; charGap = 22; padX = 46; padY = 46
+                }
+                else -> {
+                    cell = 240; charGap = 18; padX = 42; padY = 42
+                }
+            }
+
+            val captionH = if (showKaishuCaption) (cell * 0.26f).roundToInt() else 0
+            val lineGap = (cell * 0.24f).roundToInt()
+
+            // 강제 최소폭 없이 실제 글자 수(1자/2자/3자/4자/N자)에 정확히 맞춰 창 크기 계산!
+            val width = padX * 2 + maxCols * cell + max(0, maxCols - 1) * charGap
+            val height = padY * 2 + lineCount * (cell + captionH) + max(0, lineCount - 1) * lineGap
 
             val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bmp)
 
-            // 1) 배경 (한지 또는 깔끔한 백지)
+            // 1) 배경 (한지 또는 순백)
             val bgColor = if (hanjiPaper) Color.parseColor("#FAF6EE") else Color.WHITE
             canvas.drawColor(bgColor)
 
+            // 은은한 외곽선 (해상도에 맞춘 선 두께)
+            val inset = max(14f, padX * 0.34f)
             val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = 2f
-                color = if (hanjiPaper) Color.parseColor("#38B83A2D") else Color.parseColor("#1A1C1917")
+                strokeWidth = max(3f, cell * 0.012f)
+                color = if (hanjiPaper) Color.parseColor("#3CB83A2D") else Color.parseColor("#181C1917")
             }
-            canvas.drawRect(10f, 10f, width - 10f, height - 10f, borderPaint)
+            canvas.drawRect(inset, inset, width - inset, height - inset, borderPaint)
 
             val inkColor = if (sealRedInk) Color.parseColor("#9C2F24") else Color.parseColor("#1C1917")
 
-            val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            val vectorSealPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+                color = inkColor
+                typeface = sealTf ?: Typeface.SERIF
+                textAlign = Paint.Align.LEFT
+            }
+            val spritePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
                 colorFilter = PorterDuffColorFilter(inkColor, PorterDuff.Mode.SRC_IN)
             }
-            val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val textPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
                 color = inkColor
-                textSize = (cell * 0.68f)
+                textSize = cell * 0.70f
                 typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
                 textAlign = Paint.Align.CENTER
             }
-            val captionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val captionPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
                 color = Color.parseColor("#991C1917")
-                textSize = 16f
+                textSize = cell * 0.21f
                 typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
                 textAlign = Paint.Align.CENTER
             }
 
             lines.forEachIndexed { li, line ->
+                // 가운데 정렬(여러 줄일 때 마지막 줄도 보기 좋게 왼쪽 정렬 유지)
                 line.forEachIndexed { ci, ch ->
                     if (ch == " ") return@forEachIndexed
                     val x = padX + ci * (cell + charGap)
@@ -208,7 +328,18 @@ object SealBitmapRenderer {
                     val info = if (isHanja) SojeonDict.getCharInfo(ch) else null
 
                     var drewSeal = false
-                    if (info?.swPage != null && info.swCell != null) {
+
+                    // 1순위: 벡터 유니코드 18.0 개원소전 글꼴 (깨짐 ZERO, 최대 선명도!)
+                    if (sealTf != null && info?.sealHex != null) {
+                        val sealCp = info.sealHex.toIntOrNull(16)
+                        if (sealCp != null) {
+                            val sealStr = String(Character.toChars(sealCp))
+                            drewSeal = drawVectorSealInCell(canvas, sealStr, x, y, cell, vectorSealPaint)
+                        }
+                    }
+
+                    // 2순위: 說文 원본 스프라이트
+                    if (!drewSeal && info?.swPage != null && info.swCell != null) {
                         val sprite = spriteMap[info.swPage]
                         if (sprite != null && sprite.width >= 10) {
                             val tile = sprite.width / 10
@@ -221,19 +352,21 @@ object SealBitmapRenderer {
                                     sprite,
                                     Rect(sx, sy, sx + tile, sy + tile),
                                     Rect(x, y, x + cell, y + cell),
-                                    glyphPaint
+                                    spritePaint
                                 )
                                 drewSeal = true
                             }
                         }
                     }
 
+                    // 3순위: 한글·기호·소전 미지원 한자
                     if (!drewSeal) {
                         val fm = textPaint.fontMetrics
                         val cy = y + cell / 2f - (fm.ascent + fm.descent) / 2f
                         canvas.drawText(ch, x + cell / 2f, cy, textPaint)
                     }
 
+                    // 병기 모드: 아래에 선명한 해서체 표시
                     if (showKaishuCaption && isHanja) {
                         val fm = captionPaint.fontMetrics
                         val cy = y + cell + captionH / 2f - (fm.ascent + fm.descent) / 2f
@@ -242,10 +375,8 @@ object SealBitmapRenderer {
                 }
             }
 
-            // FileProvider 공유 폴더(cache/shared_images)에 PNG 저장
             val outDir = File(context.cacheDir, "shared_images")
             if (!outDir.exists()) outDir.mkdirs()
-            // 이전 임시 파일 정리 (최근 5개만 유지)
             outDir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(5)?.forEach { it.delete() }
 
             val outFile = File(outDir, "sojeon_${System.currentTimeMillis()}.png")

@@ -125,32 +125,42 @@ class SojeonInputMethodService : InputMethodService() {
     }
 
     // =========================================================================
-    // 1. 상단 모드 전환 바 (💬 카톡이미지 | 篆 소전글자 | 漢 해서)
+    // 1. 상단 모드 전환 바 (💬 이미지 | 篆 소전 | 漢 해서 + 한지/먹/병기 — 360dp 화면에서도 안 잘림!)
     // =========================================================================
     private fun buildModeBar() {
+        val modeScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            isFillViewport = true
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
         modeBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(2), dp(4), dp(4))
+            setPadding(dp(2), dp(2), dp(2), dp(4))
         }
 
         val modes = listOf(
-            OutputMode.KAKAO_IMAGE to "💬 카톡이미지",
-            OutputMode.SEAL_UNICODE to "篆 소전글자",
+            OutputMode.KAKAO_IMAGE to "💬 이미지",
+            OutputMode.SEAL_UNICODE to "篆 소전",
             OutputMode.KAISHU to "漢 해서"
         )
         modeButtons.clear()
         for ((mode, label) in modes) {
             val btn = TextView(this).apply {
                 text = label
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
-                setPadding(dp(8), dp(5), dp(8), dp(5))
+                maxLines = 1
+                setPadding(dp(7), dp(4), dp(7), dp(4))
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { marginEnd = dp(4) }
+                ).apply { marginEnd = dp(3) }
                 setOnClickListener {
                     commitComposingIfNeeded()
                     hideCandidates()
@@ -189,22 +199,24 @@ class SojeonInputMethodService : InputMethodService() {
         modeBar.addView(styleInkBtn)
         modeBar.addView(styleBothBtn)
 
-        rootLayout.addView(modeBar)
+        modeScroll.addView(modeBar)
+        rootLayout.addView(modeScroll)
     }
 
     private fun makeTinyToggle(label: String, onClick: () -> Unit): TextView {
         return TextView(this).apply {
             text = label
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.parseColor("#57534E"))
             gravity = Gravity.CENTER
-            setPadding(dp(7), dp(4), dp(7), dp(4))
-            background = roundedDrawable(Color.WHITE, dp(10), Color.parseColor("#D6D3D1"))
+            maxLines = 1
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+            background = roundedDrawable(Color.WHITE, dp(9), Color.parseColor("#D6D3D1"))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { marginStart = dp(4) }
+            ).apply { marginStart = dp(3) }
             setOnClickListener { onClick() }
         }
     }
@@ -343,7 +355,7 @@ class SojeonInputMethodService : InputMethodService() {
             val isHanja = SojeonDict.isHanjaCodePoint(cp)
             val info = if (isHanja) SojeonDict.getCharInfo(ch) else null
 
-            if (isHanja && info?.swPage != null) {
+            if (isHanja && info?.hasSeal == true) {
                 val cellBox = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER

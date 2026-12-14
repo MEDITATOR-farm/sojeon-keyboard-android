@@ -57,6 +57,7 @@ class SojeonInputMethodService : InputMethodService() {
     // UI 참조
     private lateinit var rootLayout: LinearLayout
     private lateinit var modeBar: LinearLayout
+    private lateinit var unicodeHintBar: LinearLayout
     private lateinit var previewContainer: LinearLayout
     private lateinit var previewGlyphRow: LinearLayout
     private lateinit var previewScroll: HorizontalScrollView
@@ -91,6 +92,7 @@ class SojeonInputMethodService : InputMethodService() {
         }
 
         buildModeBar()
+        buildUnicodeHintBar()
         buildSealPreviewBar()
         buildCandidateBar()
 
@@ -222,6 +224,50 @@ class SojeonInputMethodService : InputMethodService() {
     }
 
     // =========================================================================
+    // 1-2. 篆 소전 모드 안내 바 (카톡 등 소전 글꼴 없는 앱에서 □로 보일 때 바로 이미지 모드 전환)
+    // =========================================================================
+    private fun buildUnicodeHintBar() {
+        unicodeHintBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            setPadding(dp(8), dp(5), dp(6), dp(5))
+            background = roundedDrawable(Color.parseColor("#FEF3C7"), dp(10), Color.parseColor("#F59E0B"))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                setMargins(dp(2), 0, dp(2), dp(4))
+            }
+        }
+
+        unicodeHintBar.addView(TextView(this).apply {
+            text = "💡 폰트 없는 앱(카톡 등)은 □로 보입니다"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            setTextColor(Color.parseColor("#78350F"))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+
+        unicodeHintBar.addView(TextView(this).apply {
+            text = "💬 이미지로 보내기"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#191919"))
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            background = roundedDrawable(Color.parseColor("#FEE500"), dp(10), Color.parseColor("#E5CE00"))
+            setOnClickListener {
+                commitComposingIfNeeded()
+                hideCandidates()
+                outputMode = OutputMode.KAKAO_IMAGE
+                refreshModeUI()
+                refreshSealPreview()
+            }
+        })
+
+        rootLayout.addView(unicodeHintBar)
+    }
+
+    // =========================================================================
     // 2. 카톡이미지 모드 전용 미니 소전 미리보기 바 + 전송 버튼
     // =========================================================================
     private fun buildSealPreviewBar() {
@@ -296,6 +342,8 @@ class SojeonInputMethodService : InputMethodService() {
         }
 
         val isImg = outputMode == OutputMode.KAKAO_IMAGE
+        val isOwnApp = currentInputEditorInfo?.packageName == packageName
+        unicodeHintBar.visibility = if (outputMode == OutputMode.SEAL_UNICODE && !isOwnApp) View.VISIBLE else View.GONE
         previewContainer.visibility = if (isImg) View.VISIBLE else View.GONE
         stylePaperBtn?.visibility = if (isImg) View.VISIBLE else View.GONE
         styleInkBtn?.visibility = if (isImg) View.VISIBLE else View.GONE
@@ -479,7 +527,8 @@ class SojeonInputMethodService : InputMethodService() {
             setOnClickListener { hideCandidates() }
         })
 
-        // 해서체 한자 + 훈음 후보 카드 나열 (최대 40개)
+        // 해서체 한자 + 소전체 미리보기 + 훈음 후보 카드 나열 (최대 40개)
+        val sealTf = SealBitmapRenderer.getSealTypeface(applicationContext)
         for (item in candidates.take(40)) {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -497,13 +546,36 @@ class SojeonInputMethodService : InputMethodService() {
                 setOnClickListener { applyHanjaCandidate(item) }
             }
 
-            card.addView(TextView(this).apply {
-                text = item.hanja
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (item.isWord) 17f else 22f)
-                typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
-                setTextColor(Color.parseColor("#1C1917"))
-                gravity = Gravity.CENTER
-            })
+            val sealHex = if (!item.isWord) SojeonDict.getCharInfo(item.hanja)?.sealHex else null
+            val sealCp = sealHex?.toIntOrNull(16)
+            if (!item.isWord && sealTf != null && sealCp != null) {
+                val glyphRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER
+                }
+                glyphRow.addView(TextView(this).apply {
+                    text = item.hanja
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+                    typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+                    setTextColor(Color.parseColor("#1C1917"))
+                    setPadding(0, 0, dp(4), 0)
+                })
+                glyphRow.addView(TextView(this).apply {
+                    text = String(Character.toChars(sealCp))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+                    typeface = sealTf
+                    setTextColor(Color.parseColor("#9C2F24"))
+                })
+                card.addView(glyphRow)
+            } else {
+                card.addView(TextView(this).apply {
+                    text = item.hanja
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, if (item.isWord) 17f else 22f)
+                    typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+                    setTextColor(Color.parseColor("#1C1917"))
+                    gravity = Gravity.CENTER
+                })
+            }
 
             card.addView(TextView(this).apply {
                 text = item.hun.ifEmpty { item.reading }
@@ -561,21 +633,6 @@ class SojeonInputMethodService : InputMethodService() {
 
         scope.launch {
             try {
-                val pngFile = SealBitmapRenderer.renderNoteToPngFile(
-                    context = applicationContext,
-                    text = textToSend,
-                    hanjiPaper = hanjiPaper,
-                    sealRedInk = sealRedInk,
-                    showKaishuCaption = showKaishuCaption
-                )
-                if (pngFile == null) {
-                    Toast.makeText(this@SojeonInputMethodService, "이미지를 만들지 못했습니다", Toast.LENGTH_SHORT).show()
-                    return@launch
-                }
-
-                val authority = "${packageName}.fileprovider"
-                val contentUri = FileProvider.getUriForFile(applicationContext, authority, pngFile)
-
                 val ic = currentInputConnection
                 val editorInfo = currentInputEditorInfo
                 val mimeTypes = if (editorInfo != null) {
@@ -587,13 +644,34 @@ class SojeonInputMethodService : InputMethodService() {
                     ClipDescription.compareMimeTypes(mime, "image/png") ||
                         ClipDescription.compareMimeTypes(mime, "image/*")
                 }
+                val supportsJpeg = mimeTypes.any { mime ->
+                    ClipDescription.compareMimeTypes(mime, "image/jpeg")
+                }
+                val useJpeg = !supportsPng && supportsJpeg
+                val targetMime = if (useJpeg) "image/jpeg" else "image/png"
+
+                val imgFile = SealBitmapRenderer.renderNoteToPngFile(
+                    context = applicationContext,
+                    text = textToSend,
+                    hanjiPaper = hanjiPaper,
+                    sealRedInk = sealRedInk,
+                    showKaishuCaption = showKaishuCaption,
+                    asJpeg = useJpeg
+                )
+                if (imgFile == null) {
+                    Toast.makeText(this@SojeonInputMethodService, "이미지를 만들지 못했습니다", Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+
+                val authority = "${packageName}.fileprovider"
+                val contentUri = FileProvider.getUriForFile(applicationContext, authority, imgFile)
 
                 var committed = false
-                if (ic != null && editorInfo != null && supportsPng) {
+                if (ic != null && editorInfo != null && (supportsPng || supportsJpeg)) {
                     try {
                         val contentInfo = InputContentInfoCompat(
                             contentUri,
-                            ClipDescription("소전체 글씨", arrayOf("image/png")),
+                            ClipDescription("소전체 글씨", arrayOf(targetMime)),
                             null
                         )
                         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
@@ -613,7 +691,7 @@ class SojeonInputMethodService : InputMethodService() {
                 } else {
                     // 이미지 직접 삽입을 지원하지 않는 앱(예: 일반 메모장)에서는 안드로이드 공유 창으로 연결
                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "image/png"
+                        type = targetMime
                         putExtra(Intent.EXTRA_STREAM, contentUri)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                     }

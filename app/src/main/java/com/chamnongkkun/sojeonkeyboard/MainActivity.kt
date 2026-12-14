@@ -131,10 +131,10 @@ class MainActivity : AppCompatActivity() {
         })
         root.addView(testCard)
 
-        // 유니코드 18.0 소전 글꼴 다운로드 버튼 (PC·갤럭시 설치용)
+        // 유니코드 18.0 소전 글꼴 다운로드 버튼 (갤럭시/PC 설치용 합본 글꼴 포함)
         root.addView(makeActionButton(
-            title = "⬇️ 유니코드 18.0 소전 글꼴(.ttf) 받기",
-            subtitle = "내 PC·갤럭시 폰에 설치해 '篆 소전' 글자를 깨짐 없이 보는 글꼴 (GitHub)",
+            title = "⬇️ 소전 글꼴(.ttf) 받기 (모바일·PC 겸용)",
+            subtitle = "한글+소전 합본(ChamnongkkunSojeon-Batang3.ttf) 및 개원소전 원본 다운로드",
             bgColor = "#FFFFFF",
             titleColor = "#9C2F24",
             subColor = "#78716C"
@@ -151,7 +151,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         guideCard.addView(TextView(this).apply {
-            text = "💡 3가지 입력 모드 안내"
+            text = "💡 3가지 입력 모드 & 카톡 □ 깨짐 해결 안내"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.parseColor("#9C2F24"))
@@ -160,15 +160,20 @@ class MainActivity : AppCompatActivity() {
 
         guideCard.addView(TextView(this).apply {
             text = """
-                • 💬 카톡이미지 (기본): 키보드 위 한지 칸에서 소전 문장을 만든 뒤 노란 [전송] 버튼을 누르면 카카오톡 대화방에 소전체 이미지가 바로 전송됩니다.
-                • 篆 소전글자: 해서체 한자를 선택하면 유니코드 18.0 실제 소전체 문자(U+3D000~)가 바로 입력됩니다.
-                • 漢 해서: 일반 해서체 한자를 입력할 때 사용합니다.
+                • 💬 이미지 (카카오톡 추천): 키보드 위 한지 칸에서 소전 문장을 만든 뒤 노란 [전송]을 누르면 상대방 폰에 글꼴이 없어도 100% 선명한 소전체로 전송됩니다.
+                • 篆 소전 (유니코드 문자): 진짜 소전체 문자(U+3D000~)를 입력합니다. 위 3단계 테스트창에서는 바로 보이지만, 카카오톡 등 다른 앱은 폰트가 없어 □□□□로 보일 수 있습니다.
+                • 漢 해서: 일반 해서체 한자를 입력합니다.
+
+                📱 갤럭시 시스템 글꼴 안내:
+                • 한글+소전 합본(ChamnongkkunSojeon-Batang3.ttf)을 적용하면 내 폰에서 □ 없이 보입니다(One UI 6 이하: zFont 3 / One UI 7 이상은 삼성 보안 정책으로 비공식 시스템 글꼴 교체가 제한됩니다).
+                • 내 폰에 글꼴을 깔아도 상대방 폰에 없으면 상대방 카톡에는 □로 보이므로, 카톡 전송은 「💬 이미지」 모드를 권장합니다.
             """.trimIndent()
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f)
             setLineSpacing(dp(3).toFloat(), 1f)
             setTextColor(Color.parseColor("#44403C"))
         })
 
+        val fontOk = SealBitmapRenderer.getSealTypeface(this) != null
         dictInfoText = TextView(this).apply {
             text = "사전 불러오는 중…"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
@@ -183,8 +188,9 @@ class MainActivity : AppCompatActivity() {
 
         scope.launch {
             withContext(Dispatchers.IO) { SojeonDict.ensureLoaded(applicationContext) }
+            val fontStatus = if (fontOk) "내장 소전 글꼴 정상(v1.3.0)" else "내장 글꼴 미탐지(스프라이트 대체)"
             dictInfoText.text =
-                "내장 사전: 한자 ${SojeonDict.totalChars}자 (소전체 ${SojeonDict.withSealCount}자) · 사자성어/낱말 ${SojeonDict.totalWords}개"
+                "$fontStatus · 한자 ${SojeonDict.totalChars}자 (소전 ${SojeonDict.withSealCount}자) · 낱말 ${SojeonDict.totalWords}개"
         }
     }
 

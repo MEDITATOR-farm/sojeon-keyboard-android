@@ -202,7 +202,8 @@ object SealBitmapRenderer {
         text: String,
         hanjiPaper: Boolean = true,
         sealRedInk: Boolean = false,
-        showKaishuCaption: Boolean = false
+        showKaishuCaption: Boolean = false,
+        asJpeg: Boolean = false
     ): File? {
         if (text.isBlank()) return null
 
@@ -388,9 +389,14 @@ object SealBitmapRenderer {
             if (!outDir.exists()) outDir.mkdirs()
             outDir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(5)?.forEach { it.delete() }
 
-            val outFile = File(outDir, "sojeon_${System.currentTimeMillis()}.png")
+            val ext = if (asJpeg) "jpg" else "png"
+            val outFile = File(outDir, "sojeon_${System.currentTimeMillis()}.$ext")
             FileOutputStream(outFile).use { fos ->
-                bmp.compress(Bitmap.CompressFormat.PNG, 100, fos)
+                if (asJpeg) {
+                    bmp.compress(Bitmap.CompressFormat.JPEG, 95, fos)
+                } else {
+                    bmp.compress(Bitmap.CompressFormat.PNG, 100, fos)
+                }
             }
             bmp.recycle()
             outFile
